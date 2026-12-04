@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>コーディア</title>
+<meta name="description" content="古代機械都市を再建しながら、TypeScript と Web のしくみを学ぶ学習RPG">
+<meta name="theme-color" content="#0c1416">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-180.png">
+<style>:root{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: 片手で使う1列のゲーム画面。上に状態、真ん中に学ぶ中身、下の親指の位置に操作ボタン */
+/* 世界観：文明が滅んだ古代機械都市「コーディア」。石と真鍮（accent）、再起動の光（glow）、錆（danger） */
+/* 色の組み合わせはすべてコントラスト比 4.5 以上（12/1 計算） */
+:root {
+  --bg: #ebe6da;
+  --surface: #f7f3ea;
+  --ink: #1f2422;
+  --muted: #585f5a;
+  --line: #cfc6b3;
+  --accent: #8a5f10;
+  --accent-ink: #fff8e8;
+  --glow: #0d6a64;
+  --danger: #a3402a;
+  --code-bg: #ddd5c3;
+  --font-display: "DotGothic16", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --font-body: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", system-ui, sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c1416; --surface: #142024; --ink: #e3ebe8; --muted: #93a6a3; --line: #26363b;
+    --accent: #d6a84e; --accent-ink: #1a1204; --glow: #4fd1c5; --danger: #e8836a; --code-bg: #071012;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c1416; --surface: #142024; --ink: #e3ebe8; --muted: #93a6a3; --line: #26363b;
+  --accent: #d6a84e; --accent-ink: #1a1204; --glow: #4fd1c5; --danger: #e8836a; --code-bg: #071012;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 16px; line-height: 1.7;
+  -webkit-text-size-adjust: 100%;
+}
+#app {
+  min-height: 100%; max-width: 520px; margin: 0 auto;
+  display: flex; flex-direction: column; gap: 16px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 16px 0;
+}
+h1, h2, h3 { font-family: var(--font-display); font-weight: 400; line-height: 1.35; margin: 0; text-wrap: balance; }
+h1 { font-size: 1.75rem; }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1.1rem; }
+p { margin: 0; }
+.muted { color: var(--muted); font-size: .875rem; }
+.eyebrow { font-family: var(--font-display); color: var(--muted); font-size: .8rem; letter-spacing: .08em; }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); font-size: .85rem; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.chip b { font-family: var(--font-display); font-weight: 400; font-size: 1rem; color: var(--accent); }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.panel.lead { border-color: var(--accent); border-width: 2px; }
+.stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.body-text { white-space: pre-line; }
+
+pre.code {
+  margin: 0; padding: 12px 14px; background: var(--code-bg); border-radius: 8px; overflow-x: auto;
+  font-family: var(--font-code); font-size: .85rem; line-height: 1.6; tab-size: 2; color: var(--ink);
+}
+.label { font-family: var(--font-display); font-size: .85rem; }
+.label.bad { color: var(--danger); }
+.label.good { color: var(--glow); }
+.label.gold { color: var(--accent); }
+
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.btn {
+  min-height: 52px; width: 100%; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--surface); padding: 10px 16px; text-align: center; font-size: 1rem;
+}
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.ghost { background: transparent; border: none; min-height: 40px; width: auto; padding: 6px 4px; color: var(--muted); white-space: nowrap; flex: none; }
+
+.actions {
+  position: sticky; bottom: 0; margin-top: auto; display: flex; flex-direction: column; gap: 8px;
+  padding-block: 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(to bottom, transparent, var(--bg) 18px);
+}
+
+/* 選択肢 */
+.choices { display: flex; flex-direction: column; gap: 8px; }
+.choice {
+  min-height: 52px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface);
+  padding: 10px 14px; text-align: left; font-size: 1rem; min-width: 0; overflow-wrap: anywhere;
+}
+.choice.codeline { font-family: var(--font-code); font-size: .85rem; display: flex; gap: 10px; white-space: pre; overflow-x: auto; }
+.choice .ln { color: var(--muted); flex: none; }
+.choice.correct { border: 2px solid var(--glow); }
+.choice.wrong { border: 2px solid var(--danger); }
+.feedback { border-left: 4px solid var(--line); padding: 4px 0 4px 12px; display: flex; flex-direction: column; gap: 4px; }
+.feedback.good { border-color: var(--glow); }
+.feedback.bad { border-color: var(--danger); }
+
+/* 並べる問題 */
+.slots, .tray { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.slots { min-height: 60px; padding: 8px; border: 2px dashed var(--line); border-radius: 10px; }
+.piece { font-family: var(--font-code); font-size: .85rem; text-align: left; white-space: pre; overflow-x: auto; min-height: 44px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
+.slots .piece { background: var(--code-bg); }
+.row { display: flex; gap: 8px; }
+.row > * { flex: 1; }
+
+/* 進み具合 */
+.progress { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.progress > i, .hp > i, .xpbar > i { display: block; height: 100%; transform-origin: left; transition: transform .4s var(--ease-out); }
+.progress > i { background: var(--glow); }
+
+/* マップ */
+.trail { display: flex; flex-direction: column; gap: 0; }
+.node { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: center; text-align: left; background: none; border: none; padding: 6px 0; }
+.node .dot {
+  width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+  font-family: var(--font-display); border: 2px solid var(--line); background: var(--surface);
+}
+.node.done .dot { border-color: var(--glow); color: var(--glow); }
+.node.next .dot { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.node.locked { opacity: .5; cursor: default; }
+.path { width: 2px; height: 18px; background: var(--line); margin-left: 21px; }
+
+/* 技 */
+.skills { display: flex; flex-direction: column; gap: 8px; }
+.skill { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.pips { display: flex; gap: 4px; flex: none; }
+.pips i { width: 14px; height: 8px; border-radius: 2px; background: var(--line); }
+.pips i.on { background: var(--accent); }
+.lv { font-family: var(--font-display); color: var(--accent); }
+
+/* バトル */
+.foe { display: grid; grid-template-columns: 72px 1fr; gap: 12px; align-items: center; }
+.foe svg { width: 72px; height: 72px; }
+.foe.hit svg { animation: hit .35s; }
+.foe.down svg { opacity: .25; transform: rotate(-12deg); }
+.hp { height: 10px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.hp > i { background: var(--danger); }
+@keyframes hit { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+
+.recall { text-align: center; padding: 20px 8px; color: var(--muted); border: 2px dashed var(--line); border-radius: 10px; }
+.tag { margin-left: 8px; padding: 0 6px; border-radius: 4px; background: var(--danger); color: var(--surface); font-size: .75rem; }
+.notice { font-size: .85rem; color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; padding: 8px 12px; }
+/* ───── 演出（ダメージ表示・カットイン） ───── */
+.row-tight { display: flex; gap: 6px; align-items: center; }
+button.chip { min-height: 32px; }
+.chip.sound[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.foe-art { position: relative; }
+.dmg {
+  position: absolute; right: -4px; top: -6px; font-family: var(--font-display); font-size: 1.4rem; color: var(--accent);
+  animation: dmg .7s ease-out forwards; pointer-events: none;
+}
+@keyframes dmg { 0% { opacity: 0; transform: translateY(6px) scale(.6); } 20% { opacity: 1; transform: translateY(0) scale(1.3); } 100% { opacity: 0; transform: translateY(-18px) scale(1); } }
+
+/* カットイン：画面いっぱいに一瞬出る。タップで消える */
+.cutin {
+  position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; gap: 8px; text-align: center;
+  background: color-mix(in srgb, var(--bg) 55%, transparent); backdrop-filter: blur(2px); cursor: pointer;
+  animation: cutin-bg .25s ease-out;
+}
+.cutin-text {
+  font-family: var(--font-display); font-size: clamp(2.2rem, 12vw, 3.4rem); line-height: 1.2; padding: 12px 24px;
+  color: var(--accent-ink); background: var(--accent); transform: skewX(-8deg);
+  animation: cutin-in .35s cubic-bezier(.2, 1.4, .4, 1);
+}
+.cutin-sub { font-family: var(--font-display); font-size: 1rem; color: var(--ink); }
+.cutin.win .cutin-text, .cutin.levelup .cutin-text { background: var(--glow); color: var(--surface); }
+@keyframes cutin-bg { from { opacity: 0; } }
+@keyframes cutin-in { from { transform: skewX(-8deg) translateX(-120vw); } }
+.cutin.still *, .cutin.still { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .dmg { animation: none; }
+}
+/* ───── 街並み（修復した施設に灯りがつく） ───── */
+.city { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; border: 1px solid var(--line);
+  background: linear-gradient(to bottom, var(--code-bg), var(--surface)); }
+.city svg { width: 100%; height: auto; display: block; }
+.city .ruins { fill: var(--line); opacity: .6; }
+.city .ground { stroke: var(--muted); stroke-width: 1; }
+.fac { fill: var(--line); }
+.fac .win, .fac .water { fill: var(--code-bg); }
+.fac.lit { fill: var(--accent); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--glow) 60%, transparent)); }
+.fac.lit .win, .fac.lit .water { fill: var(--glow); }
+.fac.lit .spin { animation: spin 12s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.story { font-size: .9rem; color: var(--muted); border-left: 3px solid var(--accent); padding-left: 10px; }
+@media (prefers-reduced-motion: reduce) { .fac.lit .spin { animation: none; } }
+/* ───── 相棒・記録・成長・部品庫 ───── */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.buddy { display: grid; grid-template-columns: 44px 1fr; gap: 10px; align-items: end; }
+.buddy-face svg { width: 44px; height: 44px; display: block; }
+.bubble {
+  position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 12px 12px 12px 4px;
+  padding: 8px 12px; font-size: .9rem; line-height: 1.6;
+  transform-origin: bottom left; animation: bubble .22s var(--ease-out) .12s both;
+}
+.buddy-eyes { transform-box: fill-box; transform-origin: center; animation: blink 4.5s infinite; }
+.buddy-lamp { animation: lamp 2.4s ease-in-out infinite alternate; }
+.rank { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; }
+.rank-lv { font-family: var(--font-display); font-size: .9rem; }
+.rank-lv b { font-weight: 400; color: var(--accent); }
+.xpbar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.xpbar > i { background: var(--accent); }
+.chapter { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--surface); }
+.chapter summary { font-family: var(--font-display); cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.chapter p { margin-top: 6px; font-size: .9rem; }
+.chapter-found h3 { font-size: 1rem; }
+.parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.part { position: relative; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--surface); display: flex; flex-direction: column; gap: 4px; }
+.part.unknown { opacity: .55; border-style: dashed; }
+.part-head { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; }
+.part-head b { font-family: var(--font-display); font-weight: 400; }
+.part .count { position: absolute; right: 10px; bottom: 6px; font-family: var(--font-display); color: var(--accent); }
+.rarity { font-size: .75rem; color: var(--muted); white-space: nowrap; }
+.part.r-uncommon:not(.unknown) { border-color: var(--glow); }
+.part.r-rare:not(.unknown) { border-color: var(--accent); border-width: 2px; }
+.drops .drop { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; animation: drop .3s var(--ease-out) both; animation-delay: calc(var(--d) * 200ms + 450ms); }
+.drop b { font-family: var(--font-display); font-weight: 400; font-size: 1.1rem; }
+
+/* 工房 */
+.recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.recipe { border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--surface); display: flex; flex-direction: column; gap: 6px; }
+.recipe.done { border-color: var(--glow); }
+.recipe .cost { font-size: .8rem; }
+.btn.small { min-height: 44px; padding: 6px 10px; font-size: .9rem; margin-top: auto; }
+/* 街に建てた設備 */
+.build .glowdot { fill: var(--glow); filter: drop-shadow(0 0 4px var(--glow)); animation: flicker 2.6s ease-in-out infinite alternate; }
+.build .spin { animation: spin 6s linear infinite; }
+.steam { fill: var(--muted); opacity: 0; animation: steam 3s ease-out infinite; }
+.steam.s2 { animation-delay: 1.2s; }
+@keyframes steam { 0% { opacity: 0; transform: translateY(4px) scale(.8); } 30% { opacity: .5; } 100% { opacity: 0; transform: translateY(-10px) scale(1.3); } }
+.buddy-spring { transform-box: fill-box; transform-origin: bottom; animation: boing 1.6s ease-in-out infinite alternate; }
+@keyframes boing { to { transform: rotate(8deg); } }
+
+/* ───── 動き ───── */
+/* 画面・ステップが変わったときだけ、上から少しずつずらして表示 */
+.enter { animation: enter .22s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 40ms); }
+/* 押したことが分かる沈み込み */
+.btn, .choice, .piece, .node, button.chip { transition: transform .12s var(--ease-out); }
+.btn:active:not(:disabled), .choice:active:not(:disabled), .piece:active, .node:active:not(:disabled), button.chip:active { transform: scale(.97); }
+/* 敵：ゆっくり浮く（被弾の揺れは svg、浮くのは外側で分ける） */
+.foe-art { animation: float 2.6s ease-in-out infinite alternate; }
+.foe.down .foe-art { animation: none; }
+.foe svg { transition: opacity .3s var(--ease-out), transform .3s var(--ease-out); }
+/* 街：修復した施設の灯りがゆっくり明滅 */
+.fac.lit .win, .fac.lit .water { animation: flicker 3.2s ease-in-out infinite alternate; }
+
+@keyframes enter { from { opacity: 0; transform: translateY(8px); } }
+@keyframes bubble { from { opacity: 0; transform: scale(.96); } }
+@keyframes drop { from { opacity: 0; transform: translateY(6px) scale(.95); } }
+@keyframes float { from { transform: translateY(0); } to { transform: translateY(-4px); } }
+@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+@keyframes lamp { from { opacity: 1; } to { opacity: .45; } }
+@keyframes flicker { from { opacity: 1; } to { opacity: .72; } }
+@keyframes fade { from { opacity: 0; } }
+
+/* 動きを減らす設定：位置が動くものは止め、ふわっと出るだけにする */
+@media (prefers-reduced-motion: reduce) {
+  .enter, .bubble, .drops .drop { animation-name: fade; }
+  .foe-art, .buddy-eyes, .buddy-lamp, .build .glowdot, .build .spin, .steam, .buddy-spring, .fac.lit .win, .fac.lit .water, .fac.lit .spin, .foe.hit svg, .dmg { animation: none; }
+  .btn:active:not(:disabled), .choice:active:not(:disabled), .piece:active, .node:active:not(:disabled), button.chip:active { transform: none; }
+  .progress > i, .hp > i, .xpbar > i { transition: none; }
+}
+/* ───── 古代端末（解説スライド）：テーマに関係なく、暗い端末の画面 ───── */
+.terminal {
+  --t-bg: #061214; --t-panel: #0b1c1f; --t-ink: #d3efeb; --t-dim: #7fa8a3; --t-glow: #4fd1c5; --t-gold: #d6a84e; --t-red: #ef8a73;
+  position: relative; border-radius: 12px; overflow: hidden; color: var(--t-ink); background: var(--t-bg);
+  border: 1px solid color-mix(in srgb, var(--t-glow) 45%, transparent);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .2), 0 0 18px color-mix(in srgb, var(--t-glow) 18%, transparent);
+}
+.terminal::after { /* 走査線 */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgb(255 255 255 / .03) 0 1px, transparent 1px 3px);
+}
+.term-bar { display: flex; justify-content: space-between; padding: 6px 12px; font-family: var(--font-display); font-size: .75rem; color: var(--t-glow);
+  border-bottom: 1px solid color-mix(in srgb, var(--t-glow) 30%, transparent); background: var(--t-panel); }
+.term-id { color: var(--t-dim); letter-spacing: .1em; }
+.term-body { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.term-title { color: var(--t-ink); text-shadow: 0 0 8px color-mix(in srgb, var(--t-glow) 45%, transparent); }
+.terminal pre.code { background: var(--t-panel); color: var(--t-ink); }
+.tw { min-height: 3.4em; cursor: pointer; }
+.tw.typing::after { content: "▍"; color: var(--t-glow); animation: caret .8s steps(1) infinite; }
+@keyframes caret { 50% { opacity: 0; } }
+
+/* 実行再生 */
+.trace { border: 1px solid color-mix(in srgb, var(--t-glow) 30%, transparent); border-radius: 8px; background: var(--t-panel); display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; }
+.trace-head { display: flex; justify-content: space-between; padding: 4px 10px; font-family: var(--font-display); font-size: .75rem; color: var(--t-glow); }
+.trace-head .dots { color: var(--t-dim); letter-spacing: .2em; }
+.tcode { font-family: var(--font-code); font-size: .82rem; overflow-x: auto; }
+.tl { display: flex; gap: 10px; padding: 1px 10px; white-space: pre; border-left: 3px solid transparent; transition: background-color .2s ease, border-color .2s ease; }
+.tl .ln { color: var(--t-dim); flex: none; }
+.tl.cur { background: color-mix(in srgb, var(--t-glow) 16%, transparent); border-left-color: var(--t-glow); }
+.vars { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px; min-height: 52px; align-items: center; }
+.vars .empty { color: var(--t-dim); font-size: .8rem; }
+.vbox { display: grid; grid-template-columns: auto; padding: 4px 10px; border: 1px solid var(--t-dim); border-radius: 6px; min-width: 72px; background: var(--t-bg); }
+.vbox.locked { border-color: var(--t-gold); }
+.vbox.changed { animation: vpop .32s var(--ease-out); border-color: var(--t-glow); }
+.vname { font-size: .72rem; color: var(--t-dim); display: flex; gap: 6px; align-items: center; }
+.vlock { font-size: .65rem; color: var(--t-bg); background: var(--t-gold); border-radius: 3px; padding: 0 4px; }
+.vval { font-family: var(--font-code); font-size: .95rem; color: var(--t-ink); }
+.vtype { font-size: .65rem; color: var(--t-glow); }
+.out { margin: 0 10px; padding: 6px 10px; border-radius: 6px; background: #000; font-family: var(--font-code); font-size: .85rem; min-height: 40px; }
+.out-label { display: block; font-family: var(--font-display); font-size: .65rem; color: var(--t-dim); }
+.out-line { color: var(--t-glow); }
+.out-line.new { animation: fade .3s var(--ease-out); }
+.trace-note { padding: 0 10px; font-size: .88rem; color: var(--t-ink); min-height: 2.8em; }
+.tctl { display: flex; gap: 8px; padding: 0 10px; }
+.tbtn { flex: 1; min-height: 44px; border-radius: 8px; border: 1px solid var(--t-glow); background: transparent; color: var(--t-glow); font-size: .9rem; transition: transform .12s var(--ease-out); }
+.tbtn:active:not(:disabled) { transform: scale(.97); }
+.tbtn:disabled { opacity: .4; }
+@keyframes vpop { from { transform: scale(1.08); } }
+
+/* 動く図 */
+.diagram { width: 100%; height: auto; display: block; border-radius: 8px; background: var(--t-panel); }
+.diagram text { font-family: var(--font-body); font-size: 11px; fill: var(--t-ink); text-anchor: middle; }
+.diagram .dg-cap { font-family: var(--font-display); font-size: 11px; fill: var(--t-glow); }
+.dg-box rect, .dg-bin path { fill: none; stroke: var(--t-dim); stroke-width: 2; }
+.dg-box text, .dg-bin text { fill: var(--t-dim); font-size: 10px; }
+.lockbox rect { stroke: var(--t-gold); }
+.dg-lock rect { fill: var(--t-gold); } .dg-lock path { stroke: var(--t-gold); stroke-width: 2; }
+.chip rect { fill: var(--t-bg); stroke: var(--t-glow); stroke-width: 1.5; }
+.chip text { fill: var(--t-ink); font-family: var(--font-code); font-size: 11px; }
+.chip.deny rect { stroke: var(--t-red); }
+.dg-belt { stroke: var(--t-dim); stroke-width: 2; stroke-dasharray: 6 4; animation: belt .6s linear infinite; }
+.dg-water { fill: none; stroke: var(--t-glow); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 10 8; animation: flow .7s linear infinite; }
+.dg-flap path { stroke: var(--t-gold); stroke-width: 4; stroke-linecap: round; }
+.dg-flap { transform-box: view-box; transform-origin: 150px 80px; }
+.dg-lbl { font-size: 10px; } .dg-lbl.t { fill: var(--t-glow); } .dg-lbl.f { fill: var(--t-gold); }
+.dg-stand { stroke: var(--t-dim); stroke-width: 3; fill: none; }
+.dg-beam path { stroke: var(--t-gold); stroke-width: 3; }
+.dg-beam { transform-box: view-box; transform-origin: 240px 52px; }
+.pan rect { fill: var(--t-bg); stroke: var(--t-glow); stroke-width: 1.5; } .pan text { font-family: var(--font-code); }
+.dg-lbl.result { font-family: var(--font-display); font-size: 14px; fill: var(--t-glow); }
+
+/* 図の動き（くり返し）。止めたときは最後の状態が見えるように、基本の位置を「結果」にしておく */
+.chip.old { opacity: 0; } .chip.deny { transform: translateY(-44px); }
+.sorter { transform: translate(var(--x), 62px); }
+.dg-gate .fpath, .dg-gate .dg-lbl.f { opacity: .2; }
+.dg-gate .dg-lbl.cond.t { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .chip.old { animation: lc-old 5s infinite; }
+  .chip.new { animation: lc-new 5s infinite; }
+  .chip.deny { animation: lc-deny 5s infinite; }
+  .dg-lock rect { animation: lc-lock 5s infinite; }
+  .sorter { animation: sort 5.2s var(--d) infinite both; }
+  .dg-gate .tpath { animation: flow .7s linear infinite, on-first 6s infinite; }
+  .dg-gate .fpath { animation: flow .7s linear infinite, on-second 6s infinite; }
+  .dg-gate .dg-lbl.t { animation: on-first 6s infinite; } .dg-gate .dg-lbl.f { animation: on-second 6s infinite; }
+  .dg-flap { animation: flap 6s var(--ease-in-out) infinite; }
+  .chip.pour { animation: pour 4.4s infinite; }
+  .dg-beam { animation: beam 4.4s var(--ease-in-out) infinite; }
+  .dg-lbl.result { animation: result 4.4s infinite; }
+}
+@keyframes belt { to { stroke-dashoffset: -10; } }
+@keyframes flow { to { stroke-dashoffset: -18; } }
+@keyframes lc-old { 0%, 30% { opacity: 1; transform: none; } 42%, 100% { opacity: 0; transform: translate(40px, -36px); } }
+@keyframes lc-new { 0%, 28% { opacity: 0; transform: translateY(-60px); } 34% { opacity: 1; } 44%, 100% { opacity: 1; transform: none; } }
+@keyframes lc-deny { 0%, 48% { opacity: 0; transform: translateY(-64px); } 54% { opacity: 1; transform: translateY(-64px); } 64% { transform: translateY(-14px); } 74%, 92% { opacity: 1; transform: translateY(-44px); } 100% { opacity: 0; transform: translateY(-44px); } }
+@keyframes lc-lock { 0%, 62% { fill: var(--t-gold); } 66%, 74% { fill: var(--t-red); } 80%, 100% { fill: var(--t-gold); } }
+@keyframes sort { 0% { opacity: 0; transform: translate(-30px, 0); } 8% { opacity: 1; } 50% { transform: translate(var(--x), 0); } 68% { transform: translate(var(--x), 62px); } 88% { opacity: 1; transform: translate(var(--x), 62px); } 100% { opacity: 0; transform: translate(var(--x), 62px); } }
+@keyframes on-first { 0%, 46% { opacity: 1; } 52%, 96% { opacity: .2; } 100% { opacity: 1; } }
+@keyframes on-second { 0%, 46% { opacity: .2; } 52%, 96% { opacity: 1; } 100% { opacity: .2; } }
+@keyframes flap { 0%, 44% { transform: rotate(0); } 52%, 94% { transform: rotate(64deg); } 100% { transform: rotate(0); } }
+@keyframes pour { 0% { opacity: 0; transform: translateY(-62px); } 14% { opacity: 1; transform: translateY(-62px); } 36%, 100% { opacity: 1; transform: none; } }
+@keyframes beam { 0%, 36% { transform: rotate(-9deg); } 56%, 100% { transform: rotate(0); } }
+@keyframes result { 0%, 58% { opacity: 0; } 66%, 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .dg-belt, .dg-water, .tw.typing::after, .vbox.changed { animation: none; }
+}
+/* 第2区の図 */
+.dnsbox rect { stroke: var(--t-glow); }
+.chip.addr rect { stroke: var(--t-gold); }
+.st rect { fill: var(--t-bg); stroke: var(--t-dim); stroke-width: 1.5; }
+.st text { text-anchor: middle; font-size: 11px; }
+.st0 rect { stroke: var(--t-glow); }
+.gate path { stroke: var(--t-gold); stroke-width: 3; fill: none; }
+.gate text { fill: var(--t-dim); font-size: 10px; }
+.dg-lbl.ng { fill: var(--t-red); }
+.dg-over { stroke: var(--t-red); stroke-width: 3; }
+.tick path { stroke: var(--t-ink); stroke-width: 2; }
+.tick text { font-size: 10px; }
+.marker { fill: var(--t-glow); transform: translateX(240px); }
+.trip.back { opacity: 0; } .trip.go { transform: translateX(280px); }
+.walker { transform: translateX(260px); }
+@media (prefers-reduced-motion: no-preference) {
+  .trip.go { animation: trip-go 5s var(--ease-in-out) infinite; }
+  .trip.back { animation: trip-back 5s var(--ease-in-out) infinite; }
+  .chip.name { animation: dns-name 4s infinite; }
+  .chip.addr { animation: dns-addr 4s infinite; }
+  .st { animation: st-cycle 6s infinite; } .st1 { animation-delay: 2s; } .st2 { animation-delay: 4s; }
+  .walker { animation: walk 5s var(--ease-in-out) infinite; }
+  .dg-lbl.ok { animation: ok-on 5s infinite; } .dg-lbl.ng { animation: ng-on 5s infinite; }
+  .marker { animation: marker 6s var(--ease-in-out) infinite; }
+  .tick { animation: tick 6s infinite; } .k1 { animation-delay: 2s; } .k2 { animation-delay: 4s; }
+}
+@keyframes trip-go { 0% { opacity: 0; transform: translateX(40px); } 8% { opacity: 1; } 25% { transform: translateX(160px); } 45% { opacity: 1; transform: translateX(280px); } 52%, 100% { opacity: 0; transform: translateX(280px); } }
+@keyframes trip-back { 0%, 50% { opacity: 0; transform: translateX(280px); } 56% { opacity: 1; } 75% { transform: translateX(160px); } 92% { opacity: 1; transform: translateX(40px); } 100% { opacity: 0; transform: translateX(40px); } }
+@keyframes dns-name { 0% { opacity: 0; transform: translateX(-20px); } 15%, 40% { opacity: 1; transform: none; } 55%, 100% { opacity: .35; transform: none; } }
+@keyframes dns-addr { 0%, 45% { opacity: 0; transform: translateX(-30px); } 60%, 95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes st-cycle { 0%, 30% { opacity: 1; } 36%, 100% { opacity: .3; } }
+@keyframes walk { 0% { transform: translateX(40px); } 30%, 40% { transform: translateX(160px); } 70%, 100% { transform: translateX(260px); } }
+@keyframes ok-on { 0%, 65% { opacity: .25; } 72%, 100% { opacity: 1; } }
+@keyframes ng-on { 0%, 65% { opacity: .25; } 72%, 100% { opacity: 1; } }
+@keyframes marker { 0%, 25% { transform: translateX(80px); } 33%, 58% { transform: translateX(160px); } 66%, 100% { transform: translateX(240px); } }
+@keyframes tick { 0%, 30% { opacity: 1; } 34%, 100% { opacity: .45; } }
+
+/* 第2区の文章の問題・思い込み・文字の図 */
+.belief { font-size: 1.05rem; padding: 10px 12px; border-radius: 8px; background: var(--code-bg); }
+.figure { white-space: pre; }
+.slots.text .piece, .tray.text .piece { font-family: var(--font-body); font-size: .95rem; white-space: normal; overflow-x: visible; }
+.right-order { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 4px; }
+/* 設定 */
+.setting h3 { font-size: 1.05rem; }
+.switch { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px 4px 4px; border-radius: 999px; border: 1px solid var(--line); background: var(--code-bg); font-size: .9rem; transition: background-color .2s ease, border-color .2s ease; }
+.switch .knob { width: 28px; height: 28px; border-radius: 50%; background: var(--muted); transition: transform .2s var(--ease-out), background-color .2s ease; }
+.switch.on { background: color-mix(in srgb, var(--glow) 18%, var(--surface)); border-color: var(--glow); }
+.switch.on .knob { background: var(--glow); transform: translateX(2px) scale(1.05); }
+.vol { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; font-size: .9rem; }
+.vol input { width: 100%; min-height: 44px; accent-color: var(--accent); }
+.vol input:disabled { opacity: .4; }
+/* 区画の切り替え */
+.tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: var(--code-bg); }
+.tab { min-height: 44px; border: none; border-radius: 9px; background: transparent; font-family: var(--font-display); font-size: .85rem; color: var(--muted); padding: 6px 8px; transition: background-color .2s ease, color .2s ease, transform .12s var(--ease-out); }
+.tab.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 0 var(--line); }
+.tab:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) { .tab:active { transform: none; } }
+</style>
+
+<div id="app" aria-live="polite">
+  <div class="top"><h1>TS の森</h1></div>
+  <p class="muted">読み込み中…</p>
+</div>
+<script type="module" src="src/main.js"></script>
+
+<script>
+// ネットが無くても開けるようにする仕組み（サービスワーカー）を登録する
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js'));
+</script>
+</body>
+</html>
